@@ -37,24 +37,30 @@ Tooling + config (T1)
 Full details (acceptance, verification, files) are in `tasks/todo.md`.
 
 ### Phase 1: Foundation
+
 - [ ] Task 1: Project scaffold, tooling and `/health` via `createApp`
 - [ ] Task 2: Postgres via Compose, schema, repository and runnable server
 
 ### Checkpoint 1: Foundation
+
 - [ ] `npm test`, `lint`, `typecheck`, `build` pass; `db:up` + `dev` serves `/health` with the DB check
 
 ### Phase 2: Core slices
+
 - [ ] Task 3: Create a short link with a random code (`POST /api/links`)
 - [ ] Task 4: Redirect a short code (`GET /:code`, 404 page)
 
 ### Checkpoint 2: Short link works end to end
+
 - [ ] curl create → curl redirect round trip; review with human
 
 ### Phase 3: Remaining V1 features
+
 - [ ] Task 5: Custom aliases (validation, reserved words, case-sensitive, 409)
 - [ ] Task 6: Web form at `/`
 
 ### Checkpoint 3: V1 complete
+
 - [ ] All 10 SPEC success criteria verified; coverage ≥ 90% on `src/links/**`; human review
 
 ## Parallelization
@@ -63,14 +69,14 @@ Tasks 4 and 5 both depend only on Task 3 and touch different routes, so they cou
 
 ## Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-|------|--------|------------|
-| Port clashes with other local projects | Med | Use 55433/3030 (checked free); keep both configurable via env |
-| Compose volume/container clash with other projects | Med | `name: linkpulse` at the top of `docker-compose.yml` |
-| Integration tests share one DB and interfere | Med | `fileParallelism: false`, truncate before each test, separate `linkpulse_test` DB |
-| `/:code` route shadows `/api`, `/health` or static files | Med | Register the redirect last; reserved-word list; a test for each reserved path |
-| Static serving with `@hono/node-server/serve-static` behaves differently from expected | Low | Covered by an integration test in Task 6 that `GET /` returns the HTML |
-| Coverage threshold missed | Low | Configure the Vitest threshold in Task 1 so it fails early |
+| Risk                                                                                   | Impact | Mitigation                                                                        |
+| -------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------- |
+| Port clashes with other local projects                                                 | Med    | Use 55433/3030 (checked free); keep both configurable via env                     |
+| Compose volume/container clash with other projects                                     | Med    | `name: linkpulse` at the top of `docker-compose.yml`                              |
+| Integration tests share one DB and interfere                                           | Med    | `fileParallelism: false`, truncate before each test, separate `linkpulse_test` DB |
+| `/:code` route shadows `/api`, `/health` or static files                               | Med    | Register the redirect last; reserved-word list; a test for each reserved path     |
+| Static serving with `@hono/node-server/serve-static` behaves differently from expected | Low    | Covered by an integration test in Task 6 that `GET /` returns the HTML            |
+| Coverage threshold missed                                                              | Low    | Configure the Vitest threshold in Task 1 so it fails early                        |
 
 ## Open Questions
 

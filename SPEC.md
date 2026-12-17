@@ -22,23 +22,27 @@ LinkPulse is a URL shortener. V1 does one thing: **turn a long URL into a short 
 **`POST /api/links`** creates a short link.
 
 Request body:
+
 ```json
 { "url": "https://example.com/some/very/long/path?x=1", "alias": "launch2027" }
 ```
+
 - `url` (required): absolute URL, scheme `http` or `https`, at most 2048 characters.
 - `alias` (optional): 3–32 characters, `[A-Za-z0-9_-]`, **case-sensitive** (`Launch` ≠ `launch`), and not a reserved word (see below).
 
 Responses:
-| Status | When | Body |
-|---|---|---|
-| `201 Created` | Link created | `{ "code": "aZ3kP9q", "shortUrl": "http://localhost:3030/aZ3kP9q", "url": "<original>", "createdAt": "<ISO-8601>" }` |
-| `400 Bad Request` | Invalid JSON, missing/invalid `url`, invalid `alias` | `{ "error": { "code": "INVALID_URL" \| "INVALID_ALIAS" \| "INVALID_BODY", "message": "..." } }` |
-| `409 Conflict` | `alias` already taken or reserved | `{ "error": { "code": "ALIAS_TAKEN", "message": "..." } }` |
+
+| Status            | When                                                 | Body                                                                                                                 |
+| ----------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `201 Created`     | Link created                                         | `{ "code": "aZ3kP9q", "shortUrl": "http://localhost:3030/aZ3kP9q", "url": "<original>", "createdAt": "<ISO-8601>" }` |
+| `400 Bad Request` | Invalid JSON, missing/invalid `url`, invalid `alias` | `{ "error": { "code": "INVALID_URL" \| "INVALID_ALIAS" \| "INVALID_BODY", "message": "..." } }`                      |
+| `409 Conflict`    | `alias` already taken or reserved                    | `{ "error": { "code": "ALIAS_TAKEN", "message": "..." } }`                                                           |
 
 - Every `POST` without an alias creates a **new** code, even for a URL seen before (no deduplication in V1).
 - Random codes: 7 characters from base62 (`[0-9A-Za-z]`) using `crypto.randomInt`. Uniqueness is enforced by the primary key. If an insert hits a conflict, generate a new code and retry, up to 5 times, then return `500`.
 
 **`GET /:code`** redirects.
+
 - Known code → `302 Found` with `Location: <original url>`. (302 rather than 301 so browsers don't cache redirects permanently, which would hide clicks from V2 analytics.)
 - Unknown code → `404` with a plain HTML "Link not found" page.
 
@@ -50,12 +54,12 @@ Responses:
 
 ### Configuration (environment variables)
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `PORT` | `3030` | HTTP port |
-| `BASE_URL` | `http://localhost:${PORT}` | Prefix for `shortUrl` in responses |
-| `DATABASE_URL` | `postgres://linkpulse:linkpulse@localhost:55433/linkpulse` | App database |
-| `TEST_DATABASE_URL` | `postgres://linkpulse:linkpulse@localhost:55433/linkpulse_test` | Integration-test database |
+| Variable            | Default                                                         | Purpose                            |
+| ------------------- | --------------------------------------------------------------- | ---------------------------------- |
+| `PORT`              | `3030`                                                          | HTTP port                          |
+| `BASE_URL`          | `http://localhost:${PORT}`                                      | Prefix for `shortUrl` in responses |
+| `DATABASE_URL`      | `postgres://linkpulse:linkpulse@localhost:55433/linkpulse`      | App database                       |
+| `TEST_DATABASE_URL` | `postgres://linkpulse:linkpulse@localhost:55433/linkpulse_test` | Integration-test database          |
 
 `.env.example` documents these variables. `.env` is git-ignored.
 
@@ -79,12 +83,14 @@ CREATE TABLE IF NOT EXISTS links (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ```
+
 - The schema lives in `db/schema.sql` and is applied on startup (idempotent `CREATE TABLE IF NOT EXISTS`). V1 has no migration tool.
 - Inserts use `INSERT ... ON CONFLICT (code) DO NOTHING RETURNING *`. No row returned means the code is taken. This avoids a race between "check" and "insert".
 
 ### Local database
 
 `docker-compose.yml` runs one `postgres:17` service:
+
 - Starts with `name: linkpulse`, so the project name, volume and container names don't collide with other local Compose projects.
 - Binds to host `127.0.0.1:55433`, so it doesn't clash with other local Postgres containers (5432–5434 are taken on the dev machine).
 - Has a named volume `linkpulse_pgdata`.
@@ -150,16 +156,26 @@ docker-compose.yml
 ```ts
 // src/links/service.ts
 export type CreateLinkResult =
-  | { ok: true; link: Link }
-  | { ok: false; error: 'ALIAS_TAKEN' | 'CODE_SPACE_EXHAUSTED' };
+  { ok: true; link: Link } | { ok: false; error: 'ALIAS_TAKEN' | 'CODE_SPACE_EXHAUSTED' };
 
-export async function createLink(deps: LinkDeps, input: CreateLinkInput): Promise<CreateLinkResult> {
+export async function createLink(
+  deps: LinkDeps,
+  input: CreateLinkInput,
+): Promise<CreateLinkResult> {
   if (input.alias) {
-    const link = await deps.repo.insertIfAbsent({ code: input.alias, url: input.url, isCustom: true });
+    const link = await deps.repo.insertIfAbsent({
+      code: input.alias,
+      url: input.url,
+      isCustom: true,
+    });
     return link ? { ok: true, link } : { ok: false, error: 'ALIAS_TAKEN' };
   }
   for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
-    const link = await deps.repo.insertIfAbsent({ code: deps.generateCode(), url: input.url, isCustom: false });
+    const link = await deps.repo.insertIfAbsent({
+      code: deps.generateCode(),
+      url: input.url,
+      isCustom: false,
+    });
     if (link) return { ok: true, link };
   }
   return { ok: false, error: 'CODE_SPACE_EXHAUSTED' };
@@ -224,12 +240,12 @@ export async function createLink(deps: LinkDeps, input: CreateLinkInput): Promis
 
 ## Decisions Log
 
-| Date | Decision | Why |
-|---|---|---|
-| 2026-12-17 | Local-only V1 | No public exposure, so rate limiting and abuse checks are deferred |
-| 2026-12-17 | `302` redirects | Keeps clicks visible for future analytics |
-| 2026-12-17 | Case-sensitive aliases | Matches base62 codes; simpler lookups |
-| 2026-12-17 | PostgreSQL (Docker Compose) instead of SQLite | User preference; matches the likely production store |
+| Date       | Decision                                                | Why                                                                                     |
+| ---------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 2026-12-17 | Local-only V1                                           | No public exposure, so rate limiting and abuse checks are deferred                      |
+| 2026-12-17 | `302` redirects                                         | Keeps clicks visible for future analytics                                               |
+| 2026-12-17 | Case-sensitive aliases                                  | Matches base62 codes; simpler lookups                                                   |
+| 2026-12-17 | PostgreSQL (Docker Compose) instead of SQLite           | User preference; matches the likely production store                                    |
 | 2026-12-17 | Postgres on `127.0.0.1:55433`, app `PORT` 3030, Node 26 | Ports 5433 and 3000 already in use locally; Node 26 is installed and is the current LTS |
 
 ## Open Questions

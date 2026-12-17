@@ -25,6 +25,7 @@ Source: SPEC.md · Plan: tasks/plan.md
   - Depends on: Task 1 · Size: M
 
 ### Checkpoint 1: Foundation
+
 - [ ] `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` all pass
 - [ ] `docker compose ps` shows `linkpulse-postgres-1` healthy; `/health` returns 200
 
@@ -51,6 +52,7 @@ Source: SPEC.md · Plan: tasks/plan.md
   - Depends on: Task 3 · Size: S
 
 ### Checkpoint 2: Short link works end to end
+
 - [ ] All checks pass
 - [ ] Manual: `curl -X POST` creates a link; `curl -i` on the short URL redirects
 - [ ] Review with human before Phase 3
@@ -78,6 +80,7 @@ Source: SPEC.md · Plan: tasks/plan.md
   - Depends on: Tasks 3 and 5 (the alias field) · Size: S
 
 ### Checkpoint 3: V1 complete
+
 - [ ] `npm test`, `lint`, `typecheck`, `build` pass; `npm run test:coverage` ≥ 90% on `src/links/**` (SC10)
 - [ ] Persistence: links still redirect after restarting the app and running `db:down` + `db:up` (SC8)
 - [ ] Clean-checkout run per SC9 works
