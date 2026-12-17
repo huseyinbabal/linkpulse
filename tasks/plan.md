@@ -1,0 +1,77 @@
+# Implementation Plan: LinkPulse V1
+
+Source spec: SPEC.md
+
+## Overview
+
+Build the V1 URL shortener described in SPEC.md: `POST /api/links` (random code or custom alias), `GET /:code` (302 redirect), a minimal web form at `/`, and `GET /health`. It's built in TypeScript on Node with Hono, Zod and PostgreSQL (Docker Compose), and tested with Vitest. Work is cut into vertical slices, so each task ends with something runnable and tested.
+
+## Architecture Decisions
+
+- **Dependency injection through `createApp({ repo, generateCode, baseUrl })`.** Unit tests use an in-memory repo; integration tests use the real Postgres repo. Only `server.ts` creates the `pg.Pool`.
+- **Uniqueness lives in the database.** `INSERT ... ON CONFLICT (code) DO NOTHING RETURNING *` is the only collision check, for both random codes and aliases. There's no read-then-write race.
+- **Schema applied on startup** from `db/schema.sql` (idempotent). There's no migration tool in V1.
+- **Tests never touch `DATABASE_URL`.** Integration tests use `TEST_DATABASE_URL` (`linkpulse_test`), truncate before each test, and run with `fileParallelism: false`.
+- **The redirect route is registered last**, so `/api/*`, `/health` and the static files win over `/:code`. Reserved aliases cover the same names.
+
+## Environment Findings (2026-12-17) — approved and applied to SPEC.md
+
+- **Host port 5433** (spec default for Postgres) is already used by `mykalent-postgres-1`. Proposal: bind Compose Postgres to `127.0.0.1:55433`, which is free.
+- **Port 3000** (spec default for `PORT`) is already used by another local Node process. Proposal: default `PORT` to `3030`, which is free.
+- **Node:** the machine has Node v26.10, and Node 26 is the current LTS line. Proposal: target Node 26 (`engines: >=26`) instead of 24.
+
+Applied to SPEC.md (Tech Stack, Configuration, Local database, decisions log) at the start of Task 1.
+
+## Dependency Graph
+
+```
+Tooling + config (T1)
+   └── Postgres + schema + repository + server entry (T2)
+          ├── Create link, random code (T3) ── Redirect (T4)
+          │        └── Custom alias (T5)
+          └── Web form (T6)  [needs T3's API]
+```
+
+## Task List
+
+Full details (acceptance, verification, files) are in `tasks/todo.md`.
+
+### Phase 1: Foundation
+- [ ] Task 1: Project scaffold, tooling and `/health` via `createApp`
+- [ ] Task 2: Postgres via Compose, schema, repository and runnable server
+
+### Checkpoint 1: Foundation
+- [ ] `npm test`, `lint`, `typecheck`, `build` pass; `db:up` + `dev` serves `/health` with the DB check
+
+### Phase 2: Core slices
+- [ ] Task 3: Create a short link with a random code (`POST /api/links`)
+- [ ] Task 4: Redirect a short code (`GET /:code`, 404 page)
+
+### Checkpoint 2: Short link works end to end
+- [ ] curl create → curl redirect round trip; review with human
+
+### Phase 3: Remaining V1 features
+- [ ] Task 5: Custom aliases (validation, reserved words, case-sensitive, 409)
+- [ ] Task 6: Web form at `/`
+
+### Checkpoint 3: V1 complete
+- [ ] All 10 SPEC success criteria verified; coverage ≥ 90% on `src/links/**`; human review
+
+## Parallelization
+
+Tasks 4 and 5 both depend only on Task 3 and touch different routes, so they could run in parallel. Task 6 only needs the API contract from Task 3. With one agent, the order above is fastest to verify.
+
+## Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+|------|--------|------------|
+| Port clashes with other local projects | Med | Use 55433/3030 (checked free); keep both configurable via env |
+| Compose volume/container clash with other projects | Med | `name: linkpulse` at the top of `docker-compose.yml` |
+| Integration tests share one DB and interfere | Med | `fileParallelism: false`, truncate before each test, separate `linkpulse_test` DB |
+| `/:code` route shadows `/api`, `/health` or static files | Med | Register the redirect last; reserved-word list; a test for each reserved path |
+| Static serving with `@hono/node-server/serve-static` behaves differently from expected | Low | Covered by an integration test in Task 6 that `GET /` returns the HTML |
+| Coverage threshold missed | Low | Configure the Vitest threshold in Task 1 so it fails early |
+
+## Open Questions
+
+None.
