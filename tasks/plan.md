@@ -34,12 +34,12 @@ Tooling + config (T1)
 
 ## Task List
 
-Full details (acceptance, verification, files) are in `tasks/todo.md`.
+Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/issues. Each issue holds its acceptance criteria, verification steps and likely files. Workflow: one branch per task (`feat/<issue>-<slug>`) and one PR per task that closes its issue (`Closes #N`). Each PR is based on `main`, or stacked on the previous task's branch while that PR is still open.
 
 ### Phase 1: Foundation
 
-- [ ] Task 1: Project scaffold, tooling and `/health` via `createApp`
-- [ ] Task 2: Postgres via Compose, schema, repository and runnable server
+1. [#1](https://github.com/huseyinbabal/linkpulse/issues/1) Project scaffold, tooling and `/health` via `createApp`
+2. [#2](https://github.com/huseyinbabal/linkpulse/issues/2) Postgres via Compose, schema, repository and runnable server
 
 ### Checkpoint 1: Foundation
 
@@ -47,8 +47,8 @@ Full details (acceptance, verification, files) are in `tasks/todo.md`.
 
 ### Phase 2: Core slices
 
-- [ ] Task 3: Create a short link with a random code (`POST /api/links`)
-- [ ] Task 4: Redirect a short code (`GET /:code`, 404 page)
+3. [#3](https://github.com/huseyinbabal/linkpulse/issues/3) Create a short link with a random code (`POST /api/links`)
+4. [#4](https://github.com/huseyinbabal/linkpulse/issues/4) Redirect a short code (`GET /:code`, 404 page)
 
 ### Checkpoint 2: Short link works end to end
 
@@ -56,8 +56,8 @@ Full details (acceptance, verification, files) are in `tasks/todo.md`.
 
 ### Phase 3: Remaining V1 features
 
-- [ ] Task 5: Custom aliases (validation, reserved words, case-sensitive, 409)
-- [ ] Task 6: Web form at `/`
+5. [#5](https://github.com/huseyinbabal/linkpulse/issues/5) Custom aliases (validation, reserved words, case-sensitive, 409)
+6. [#6](https://github.com/huseyinbabal/linkpulse/issues/6) Web form at `/`
 
 ### Checkpoint 3: V1 complete
 
