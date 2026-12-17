@@ -1,0 +1,23 @@
+# Unique project name so volumes and containers don't collide with other local Compose projects.
+name: linkpulse
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: linkpulse
+      POSTGRES_PASSWORD: linkpulse # local-only credentials
+      POSTGRES_DB: linkpulse
+    ports:
+      - '127.0.0.1:55433:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U linkpulse -d linkpulse']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:

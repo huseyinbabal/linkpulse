@@ -43,7 +43,7 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 
 ### Checkpoint 1: Foundation
 
-- [ ] `npm test`, `lint`, `typecheck`, `build` pass; `db:up` + `dev` serves `/health` with the DB check
+- [x] `npm test`, `lint`, `typecheck`, `build` pass; `db:up` + `dev` serves `/health` with the DB check
 
 ### Phase 2: Core slices
 
