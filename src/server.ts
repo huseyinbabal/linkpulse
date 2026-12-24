@@ -5,6 +5,7 @@ import { checkDb, createDb, createPool, runMigrations } from './db/client.js';
 import { generateCode } from './links/code-generator.js';
 import { createPgLinkRepository } from './links/repository.js';
 import { loadDocsAssets } from './routes/docs.js';
+import { loadWebAssets } from './routes/web.js';
 
 const config = loadConfig();
 const pool = createPool(config.databaseUrl);
@@ -25,6 +26,7 @@ const app = createApp({
   checkDb: () => checkDb(db),
   links: { repo: createPgLinkRepository(db), generateCode, baseUrl: config.baseUrl },
   docs: await loadDocsAssets(),
+  web: await loadWebAssets(),
 });
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {

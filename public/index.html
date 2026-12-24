@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LinkPulse</title>
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <main>
+      <h1>LinkPulse</h1>
+      <p class="lead">Paste a long URL to get a short link.</p>
+
+      <form id="shorten" novalidate>
+        <div class="field">
+          <label for="url">Long URL</label>
+          <input
+            id="url"
+            name="url"
+            type="url"
+            required
+            autocomplete="url"
+            placeholder="https://example.com/a/very/long/path"
+          />
+        </div>
+
+        <div class="field">
+          <label for="alias">Custom alias <span class="optional">(optional)</span></label>
+          <input
+            id="alias"
+            name="alias"
+            type="text"
+            maxlength="32"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="alias-hint"
+          />
+          <p id="alias-hint" class="hint">3–32 characters: letters, digits, "_" or "-".</p>
+        </div>
+
+        <button type="submit">Shorten</button>
+      </form>
+
+      <div id="result" role="status" aria-live="polite"></div>
+    </main>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

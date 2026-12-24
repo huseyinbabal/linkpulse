@@ -3,6 +3,7 @@ import type { Health } from './api/contract.js';
 import { createDocsRoutes, type DocsAssets } from './routes/docs.js';
 import { createLinksRoutes, type LinksRouteDeps } from './routes/links.js';
 import { createRedirectRoutes } from './routes/redirect.js';
+import { createWebRoutes, type WebAssets } from './routes/web.js';
 
 export interface AppDeps {
   /** Resolves when the database is reachable; rejects otherwise. */
@@ -11,6 +12,8 @@ export interface AppDeps {
   docs?: DocsAssets;
   /** Repository, code generator and base URL for /api/links; the routes are off without it. */
   links?: LinksRouteDeps;
+  /** Web form files for / and /static/*; those routes are off without it. */
+  web?: WebAssets;
 }
 
 export function createApp(deps: AppDeps): Hono {
@@ -29,6 +32,7 @@ export function createApp(deps: AppDeps): Hono {
 
   if (deps.links) app.route('/', createLinksRoutes(deps.links));
   if (deps.docs) app.route('/', createDocsRoutes(deps.docs));
+  if (deps.web) app.route('/', createWebRoutes(deps.web));
   // Last: GET /:code matches any single path segment.
   if (deps.links) app.route('/', createRedirectRoutes(deps.links));
 

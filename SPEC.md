@@ -130,6 +130,7 @@ src/
   routes/
     links.ts           → POST /api/links
     redirect.ts        → GET /:code
+    web.ts             → GET / and /static/{app.js,app.css} (allowlist, CSP default-src 'self')
   links/
     service.ts         → createLink / resolveLink (business rules, no HTTP or SQL)
     validation.ts      → Zod schemas for url and alias, reserved words
@@ -139,7 +140,8 @@ drizzle/               → Generated migrations + meta (committed; never edit an
 drizzle.config.ts      → drizzle-kit config
 public/
   index.html           → Web form
-  app.js               → Form submit → fetch('/api/links')
+  app.js               → Form submit → fetch('/api/links'); shows shortUrl or error.message (textContent only)
+  app.css              → Styles (light/dark, WCAG AA contrast)
 tests/
   unit/                → service (with an in-memory fake repo), validation, code-generator
   integration/         → HTTP + Postgres repository tests (Testcontainers Postgres)
