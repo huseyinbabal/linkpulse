@@ -67,24 +67,26 @@ Responses:
 - **Runtime:** Node.js 26 LTS, TypeScript 5.x (`strict: true`), ES modules
 - **HTTP:** Hono 4.x with `@hono/node-server`
 - **Validation:** Zod 3.x
-- **Storage:** PostgreSQL 17 via `pg` (node-postgres), run locally with Docker Compose
+- **Storage:** PostgreSQL 17, run locally with Docker Compose; Drizzle ORM 0.45 (`drizzle-orm`) on the `pg` (node-postgres) driver; drizzle-kit 0.31 generates migrations
 - **Testing:** Vitest (projects `unit` and `integration`); HTTP tests use Hono's `app.request()` (no real port); integration tests run against a Testcontainers Postgres (`@testcontainers/postgresql`)
 - **Lint/format:** ESLint (typescript-eslint) + Prettier
 - **Package manager:** npm
 
 ### Data model
 
-```sql
-CREATE TABLE IF NOT EXISTS links (
-  code        TEXT PRIMARY KEY,               -- random code or custom alias (case-sensitive)
-  url         TEXT NOT NULL,
-  is_custom   BOOLEAN NOT NULL DEFAULT false,  -- true if alias was user-provided
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+```ts
+// src/db/schema.ts: the source of truth for the database schema
+export const links = pgTable('links', {
+  code: text('code').primaryKey(), // random code or custom alias (case-sensitive)
+  url: text('url').notNull(),
+  isCustom: boolean('is_custom').notNull().default(false), // true if alias was user-provided
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
 ```
 
-- The schema lives in `db/schema.sql` and is applied on startup (idempotent `CREATE TABLE IF NOT EXISTS`). V1 has no migration tool.
-- Inserts use `INSERT ... ON CONFLICT (code) DO NOTHING RETURNING *`. No row returned means the code is taken. This avoids a race between "check" and "insert".
+- **Migrations:** `npm run db:generate` (drizzle-kit) writes SQL migrations plus metadata to `drizzle/`, committed with the schema change. `runMigrations()` applies pending ones on startup and in tests; Drizzle records them in `drizzle.__drizzle_migrations`. `npm run db:check` (part of `lint`) fails if `src/db/schema.ts` changed without a migration. `drizzle-kit push` is never used.
+- **Baseline:** `drizzle/0000_baseline.sql` is the only hand-edited migration (`CREATE TABLE IF NOT EXISTS`), so a database created by the pre-Drizzle `db/schema.sql` adopts it without changes or data loss.
+- **Inserts** use `insert(links).values(...).onConflictDoNothing({ target: links.code }).returning()`. No row returned means the code is taken; the primary key decides, with no race between "check" and "insert". The domain `Link` type is `typeof links.$inferSelect`.
 
 ### Local database
 
@@ -108,7 +110,9 @@ Test:       npm test             # vitest run (needs Docker; starts its own Post
 Unit only:  npm run test:unit    # vitest run --project unit (no DB, no Docker)
 Test watch: npm run test:watch   # vitest
 Coverage:   npm run test:coverage
-Lint:       npm run lint         # eslint . && prettier --check .
+Lint:       npm run lint         # eslint, prettier --check, redocly lint, api:check, db:check
+DB migrate: npm run db:generate  # drizzle-kit generate → new migration in drizzle/ (after editing src/db/schema.ts)
+DB check:   npm run db:check     # fails if src/db/schema.ts changed without a migration (offline)
 Format:     npm run format       # prettier --write .
 Typecheck:  npm run typecheck    # tsc --noEmit
 ```
@@ -117,10 +121,12 @@ Typecheck:  npm run typecheck    # tsc --noEmit
 
 ```
 src/
-  server.ts            → Entry point: reads config, creates the pg Pool, applies schema, starts HTTP server
+  server.ts            → Entry point: reads config, creates the pg Pool + Drizzle db, runs migrations, starts HTTP server
   app.ts               → createApp(deps): builds the Hono app (routes wired here; no I/O at import)
   config.ts            → Env parsing with defaults
-  db.ts                → createPool(url), applySchema(pool)
+  db/
+    schema.ts          → Drizzle table definitions (source of truth for the DB schema)
+    client.ts          → createPool(url), createDb(pool), checkDb(db), runMigrations(db)
   routes/
     links.ts           → POST /api/links
     redirect.ts        → GET /:code
@@ -128,9 +134,9 @@ src/
     service.ts         → createLink / resolveLink (business rules, no HTTP or SQL)
     validation.ts      → Zod schemas for url and alias, reserved words
     code-generator.ts  → Random base62 code generation
-    repository.ts      → LinkRepository interface + Postgres implementation
-db/
-  schema.sql           → Table definition
+    repository.ts      → LinkRepository interface + Drizzle implementation
+drizzle/               → Generated migrations + meta (committed; never edit an applied one)
+drizzle.config.ts      → drizzle-kit config
 public/
   index.html           → Web form
   app.js               → Form submit → fetch('/api/links')
@@ -147,8 +153,8 @@ docker-compose.yml
 
 - TypeScript `strict`, no `any`; ES modules with `.js` import suffixes for Node.
 - Files `kebab-case.ts`; functions/variables `camelCase`; types `PascalCase`; constants `UPPER_SNAKE_CASE`.
-- Business logic in `links/service.ts` stays free of HTTP and SQL. Routes translate HTTP ↔ service, and the repository translates service ↔ SQL.
-- Dependencies are passed in (`createApp({ repo, generateCode, baseUrl })`) so tests can inject fakes. No module-level singletons; only `server.ts` creates the `Pool`.
+- Business logic in `links/service.ts` stays free of HTTP and SQL. Routes translate HTTP ↔ service, and the repository translates service ↔ database (Drizzle queries; no SQL strings in `src/links/`).
+- Dependencies are passed in (`createApp({ repo, generateCode, baseUrl })`) so tests can inject fakes. No module-level singletons; only `server.ts` creates the `Pool` and Drizzle `db`.
 - Expected failures are returned as typed results, not thrown. Throwing is for bugs and infrastructure errors.
 - Prettier defaults with `singleQuote: true`, `printWidth: 100`.
 
@@ -194,13 +200,16 @@ export async function createLink(
 
 - **Always:**
   - Validate and normalize input at the API boundary (Zod); store only `http`/`https` URLs.
-  - Use parameterized SQL statements only (`$1`, `$2`, ...), never string concatenation.
+  - Query through Drizzle (parameterized); any raw SQL uses Drizzle's `sql` template or `$1` parameters, never string concatenation.
+  - Change the schema in `src/db/schema.ts` and commit the generated migration in the same commit; `npm run db:check` (via `lint`) before committing.
   - Write or update tests together with every behavior change.
   - Run test, lint and typecheck before committing.
   - Keep `SPEC.md` in sync when a decision changes.
 - **Ask first:**
   - Adding any dependency beyond those listed in Tech Stack (dev tooling such as `tsx`, `@vitest/coverage-v8` and ESLint plugins is pre-approved).
   - Changing the API contract (paths, status codes, response shape) or the DB schema.
+  - Hand-editing a generated migration (the baseline is the one approved exception), or any destructive migration (dropping or renaming columns or tables).
+  - Using Drizzle features beyond schema, select, insert and migrate (relations, `drizzle-zod`, ...).
   - Switching storage engine or framework.
   - Adding anything listed under Out of Scope.
 - **Never:**
@@ -208,6 +217,7 @@ export async function createLink(
   - Run `docker compose down -v` or otherwise delete the database volume without asking.
   - Connect tests to the Compose database or any fixed host/port; they use the Testcontainers database only, because they truncate tables.
   - Disable Ryuk or keep test containers running after the run.
+  - Use `drizzle-kit push`, edit a migration that has already been applied anywhere, or delete or recreate the dev database to make migrations work.
   - Redirect to non-`http(s)` URLs.
   - Remove or skip failing tests to make the suite pass.
   - Use `Math.random()` for code generation.
@@ -234,20 +244,22 @@ export async function createLink(
 - **Editing or deleting links.** Needs ownership, which needs accounts.
 - **Rate limiting and abuse/malware URL checks.** Not needed while V1 is local-only; required before any public deploy.
 - **Public deployment, containerizing the app itself, CI.** Only Postgres runs in Docker for V1.
-- **Migration tooling.** One table; revisit when the schema first changes.
+- **Down/rollback migrations.** drizzle-kit generates forward migrations only; revisit if a rollback is needed.
+- **`drizzle-zod`, Drizzle Studio, relational queries, migrating as a separate deploy step.** Not needed for one local table.
 - **QR codes, bulk creation, custom domains.**
 - **Frontend framework and styling system.** A plain HTML form is enough.
 
 ## Decisions Log
 
-| Date       | Decision                                                                                                             | Why                                                                                            |
-| ---------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 2026-12-17 | Local-only V1                                                                                                        | No public exposure, so rate limiting and abuse checks are deferred                             |
-| 2026-12-17 | `302` redirects                                                                                                      | Keeps clicks visible for future analytics                                                      |
-| 2026-12-17 | Case-sensitive aliases                                                                                               | Matches base62 codes; simpler lookups                                                          |
-| 2026-12-17 | PostgreSQL (Docker Compose) instead of SQLite                                                                        | User preference; matches the likely production store                                           |
-| 2026-12-17 | Postgres on `127.0.0.1:55433`, app `PORT` 3030, Node 26                                                              | Ports 5433 and 3000 already in use locally; Node 26 is installed and is the current LTS        |
-| 2026-12-24 | Integration tests on Testcontainers (one `postgres:17` per run); `TEST_DATABASE_URL` and the Compose test DB removed | Self-contained `npm test`, no shared test state, can't touch dev data (SPEC-testcontainers.md) |
+| Date       | Decision                                                                                                             | Why                                                                                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-17 | Local-only V1                                                                                                        | No public exposure, so rate limiting and abuse checks are deferred                                                                       |
+| 2026-12-17 | `302` redirects                                                                                                      | Keeps clicks visible for future analytics                                                                                                |
+| 2026-12-17 | Case-sensitive aliases                                                                                               | Matches base62 codes; simpler lookups                                                                                                    |
+| 2026-12-17 | PostgreSQL (Docker Compose) instead of SQLite                                                                        | User preference; matches the likely production store                                                                                     |
+| 2026-12-17 | Postgres on `127.0.0.1:55433`, app `PORT` 3030, Node 26                                                              | Ports 5433 and 3000 already in use locally; Node 26 is installed and is the current LTS                                                  |
+| 2026-12-24 | Integration tests on Testcontainers (one `postgres:17` per run); `TEST_DATABASE_URL` and the Compose test DB removed | Self-contained `npm test`, no shared test state, can't touch dev data (SPEC-testcontainers.md)                                           |
+| 2026-12-24 | Drizzle ORM + drizzle-kit migrations replace raw SQL and `db/schema.sql`; baseline migration is `IF NOT EXISTS`      | Typed queries from one schema, versioned migrations before the schema grows; existing dev DB adopted without data loss (SPEC-drizzle.md) |
 
 ## Open Questions
 

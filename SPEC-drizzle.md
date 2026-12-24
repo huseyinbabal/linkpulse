@@ -1,6 +1,6 @@
 # Spec Delta: Drizzle ORM and drizzle-kit migrations
 
-Status: approved
+Status: implemented
 
 Base spec: [SPEC.md](SPEC.md) (LinkPulse V1), together with [SPEC-openapi-contract.md](SPEC-openapi-contract.md) and the implemented [SPEC-testcontainers.md](SPEC-testcontainers.md). Everything not listed here is inherited unchanged.
 
