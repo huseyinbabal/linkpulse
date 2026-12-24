@@ -2,7 +2,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import type { TestProject } from 'vitest/node';
 
 /** Must stay equal to the image in docker-compose.yml (tests/unit/test-infra.test.ts). */
-export const POSTGRES_IMAGE = 'postgres:17';
+export const POSTGRES_IMAGE = 'postgres:19';
 
 export const DOCKER_REQUIRED_MESSAGE =
   'Integration tests need Docker (Testcontainers). Start Docker, or run unit tests only: npm run test:unit';

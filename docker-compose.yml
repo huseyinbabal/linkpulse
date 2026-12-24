@@ -3,7 +3,7 @@ name: linkpulse
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:19
     environment:
       POSTGRES_USER: linkpulse
       POSTGRES_PASSWORD: linkpulse # local-only credentials
