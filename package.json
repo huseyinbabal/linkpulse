@@ -17,9 +17,11 @@
     "test:unit": "vitest run tests/unit",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "lint": "eslint . && prettier --check .",
+    "lint": "eslint . && prettier --check . && redocly lint openapi.yaml && npm run api:check",
     "format": "prettier --write .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "api:types": "openapi-typescript openapi.yaml -o src/api/openapi.gen.ts",
+    "api:check": "node scripts/check-api-types.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
@@ -28,14 +30,19 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@redocly/cli": "^2.99.0",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.2",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "eslint": "^10.17.0",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

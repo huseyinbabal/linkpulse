@@ -58,7 +58,7 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 
 ### Checkpoint 1b: Contract in place
 
-- [ ] `npm run lint` lints `openapi.yaml` and fails on stale generated types; `/health` tests use `expectToMatchContract`
+- [x] `npm run lint` lints `openapi.yaml` and fails on stale generated types; `/health` tests use `expectToMatchContract`
 - [ ] `/docs` renders offline; review with human
 
 ### Phase 2: Core slices
