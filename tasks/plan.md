@@ -79,7 +79,7 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 
 ### Checkpoint 2b: Self-contained tests
 
-- [ ] `npm test` passes with the Compose DB stopped; no container left after the run; dev data unchanged; `test:unit` passes with Docker stopped
+- [x] `npm test` passes with the Compose DB stopped; no container left after the run; dev data unchanged; `test:unit` passes with Docker stopped
 
 ### Phase 3: Remaining V1 features
 
@@ -90,7 +90,7 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 
 - [ ] All 10 SPEC.md and 12 SPEC-openapi-contract.md success criteria verified; `PENDING` is empty; coverage ≥ 90% on `src/links/**`; human review
 - [ ] Fold the delta into SPEC.md (API contract section → pointer to `openapi.yaml`) and set the delta's `Status: implemented`
-- [ ] SPEC-testcontainers.md folded into SPEC.md in #16 and marked `implemented`
+- [x] SPEC-testcontainers.md folded into SPEC.md in #16 and marked `implemented`
 
 ## Parallelization
 

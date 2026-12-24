@@ -1,9 +1,8 @@
-import { afterAll, describe, expect, it } from 'vitest';
-import { loadConfig } from '../../src/config.js';
+import { afterAll, describe, expect, inject, it } from 'vitest';
 import { applySchema, checkDb, createPool } from '../../src/db.js';
 
 describe('database setup', () => {
-  const pool = createPool(loadConfig().testDatabaseUrl);
+  const pool = createPool(inject('databaseUrl'));
   afterAll(() => pool.end());
 
   it('applies the schema idempotently', async () => {
@@ -22,7 +21,7 @@ describe('database setup', () => {
   });
 
   it('survives the server terminating an idle pooled connection', async () => {
-    const victim = createPool(loadConfig().testDatabaseUrl);
+    const victim = createPool(inject('databaseUrl'));
     try {
       const { rows } = await victim.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
       const pid = rows[0]?.pid;

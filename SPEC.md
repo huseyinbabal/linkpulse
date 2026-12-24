@@ -54,12 +54,11 @@ Responses:
 
 ### Configuration (environment variables)
 
-| Variable            | Default                                                         | Purpose                            |
-| ------------------- | --------------------------------------------------------------- | ---------------------------------- |
-| `PORT`              | `3030`                                                          | HTTP port                          |
-| `BASE_URL`          | `http://localhost:${PORT}`                                      | Prefix for `shortUrl` in responses |
-| `DATABASE_URL`      | `postgres://linkpulse:linkpulse@localhost:55433/linkpulse`      | App database                       |
-| `TEST_DATABASE_URL` | `postgres://linkpulse:linkpulse@localhost:55433/linkpulse_test` | Integration-test database          |
+| Variable       | Default                                                    | Purpose                            |
+| -------------- | ---------------------------------------------------------- | ---------------------------------- |
+| `PORT`         | `3030`                                                     | HTTP port                          |
+| `BASE_URL`     | `http://localhost:${PORT}`                                 | Prefix for `shortUrl` in responses |
+| `DATABASE_URL` | `postgres://linkpulse:linkpulse@localhost:55433/linkpulse` | App database                       |
 
 `.env.example` documents these variables. `.env` is git-ignored.
 
@@ -69,7 +68,7 @@ Responses:
 - **HTTP:** Hono 4.x with `@hono/node-server`
 - **Validation:** Zod 3.x
 - **Storage:** PostgreSQL 17 via `pg` (node-postgres), run locally with Docker Compose
-- **Testing:** Vitest; HTTP tests use Hono's `app.request()` (no real port)
+- **Testing:** Vitest (projects `unit` and `integration`); HTTP tests use Hono's `app.request()` (no real port); integration tests run against a Testcontainers Postgres (`@testcontainers/postgresql`)
 - **Lint/format:** ESLint (typescript-eslint) + Prettier
 - **Package manager:** npm
 
@@ -94,7 +93,7 @@ CREATE TABLE IF NOT EXISTS links (
 - Starts with `name: linkpulse`, so the project name, volume and container names don't collide with other local Compose projects.
 - Binds to host `127.0.0.1:55433`, so it doesn't clash with other local Postgres containers (5432–5434 are taken on the dev machine).
 - Has a named volume `linkpulse_pgdata`.
-- Has an init script that also creates the `linkpulse_test` database.
+- Is for development only. Tests never use it; they start their own Postgres with Testcontainers.
 
 ## Commands
 
@@ -105,8 +104,8 @@ Install:    npm install
 Dev:        npm run dev          # tsx watch src/server.ts
 Build:      npm run build        # tsc -p tsconfig.build.json → dist/
 Start:      npm start            # node dist/server.js
-Test:       npm test             # vitest run (integration tests need db:up)
-Unit only:  npm run test:unit    # vitest run tests/unit (no DB needed)
+Test:       npm test             # vitest run (needs Docker; starts its own Postgres, no db:up)
+Unit only:  npm run test:unit    # vitest run --project unit (no DB, no Docker)
 Test watch: npm run test:watch   # vitest
 Coverage:   npm run test:coverage
 Lint:       npm run lint         # eslint . && prettier --check .
@@ -132,13 +131,13 @@ src/
     repository.ts      → LinkRepository interface + Postgres implementation
 db/
   schema.sql           → Table definition
-  init/                → Docker init script (creates linkpulse_test)
 public/
   index.html           → Web form
   app.js               → Form submit → fetch('/api/links')
 tests/
   unit/                → service (with an in-memory fake repo), validation, code-generator
-  integration/         → HTTP + Postgres repository tests against TEST_DATABASE_URL
+  integration/         → HTTP + Postgres repository tests (Testcontainers Postgres)
+  setup/               → Vitest globalSetup: one postgres:17 container per run
   helpers/             → test DB setup/truncate, in-memory repo
 docker-compose.yml
 .env.example
@@ -186,9 +185,9 @@ export async function createLink(
 
 - **Framework:** Vitest. Write tests first (red → green → refactor).
 - **Unit (`tests/unit/`, no DB):** URL validation (schemes, length, malformed input, `javascript:`/`data:`/`ftp:` rejected), alias validation (length, charset, reserved words, case-sensitivity), code generator (length 7, base62 only), service with an in-memory fake repo (alias taken, collision retry with an injected generator, exhaustion after 5 attempts).
-- **Integration (`tests/integration/`, real Postgres from Compose):** the repository against `linkpulse_test` (insert, conflict returns null, find, case-sensitive lookup), and HTTP tests via `createApp()` + `app.request()` covering every status code in the API contract, the create → redirect round trip, the `Location` header and the 404 page. Each test file applies the schema and `TRUNCATE links` before each test. Integration files run serially (`fileParallelism: false`) because they share one test database.
+- **Integration (`tests/integration/`, Testcontainers Postgres):** one `postgres:17` container per test run, started by `tests/setup/postgres.ts` on a random host port; tests get its URL via Vitest `inject('databaseUrl')`. Covers the repository (insert, conflict returns null, find, case-sensitive lookup), and HTTP tests via `createApp()` + `app.request()` covering every status code in the API contract, the create → redirect round trip, the `Location` header and the 404 page. Each test file applies the schema and `TRUNCATE links` before each test. Integration files run serially (`fileParallelism: false`) because they share one container. If Docker is unavailable the run fails fast with an actionable message.
 - **Web form:** one manual check in the browser (create a link, click it, get redirected). No browser automation in V1.
-- **Coverage:** ≥ 90% lines on `src/links/**`; the whole suite runs in < 10 s with the DB up.
+- **Coverage:** ≥ 90% lines on `src/links/**`; the whole suite, including container start, runs in < 30 s (about 4–5 s measured on the dev machine).
 - `npm test`, `npm run lint` and `npm run typecheck` must all pass before every commit.
 
 ## Boundaries
@@ -207,7 +206,8 @@ export async function createLink(
 - **Never:**
   - Commit secrets, `.env` files or real credentials (the local-only `linkpulse/linkpulse` Compose password in `.env.example` is fine).
   - Run `docker compose down -v` or otherwise delete the database volume without asking.
-  - Point tests at `DATABASE_URL`; tests use `TEST_DATABASE_URL` only, because they truncate tables.
+  - Connect tests to the Compose database or any fixed host/port; they use the Testcontainers database only, because they truncate tables.
+  - Disable Ryuk or keep test containers running after the run.
   - Redirect to non-`http(s)` URLs.
   - Remove or skip failing tests to make the suite pass.
   - Use `Math.random()` for code generation.
@@ -240,13 +240,14 @@ export async function createLink(
 
 ## Decisions Log
 
-| Date       | Decision                                                | Why                                                                                     |
-| ---------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| 2026-12-17 | Local-only V1                                           | No public exposure, so rate limiting and abuse checks are deferred                      |
-| 2026-12-17 | `302` redirects                                         | Keeps clicks visible for future analytics                                               |
-| 2026-12-17 | Case-sensitive aliases                                  | Matches base62 codes; simpler lookups                                                   |
-| 2026-12-17 | PostgreSQL (Docker Compose) instead of SQLite           | User preference; matches the likely production store                                    |
-| 2026-12-17 | Postgres on `127.0.0.1:55433`, app `PORT` 3030, Node 26 | Ports 5433 and 3000 already in use locally; Node 26 is installed and is the current LTS |
+| Date       | Decision                                                                                                             | Why                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 2026-12-17 | Local-only V1                                                                                                        | No public exposure, so rate limiting and abuse checks are deferred                             |
+| 2026-12-17 | `302` redirects                                                                                                      | Keeps clicks visible for future analytics                                                      |
+| 2026-12-17 | Case-sensitive aliases                                                                                               | Matches base62 codes; simpler lookups                                                          |
+| 2026-12-17 | PostgreSQL (Docker Compose) instead of SQLite                                                                        | User preference; matches the likely production store                                           |
+| 2026-12-17 | Postgres on `127.0.0.1:55433`, app `PORT` 3030, Node 26                                                              | Ports 5433 and 3000 already in use locally; Node 26 is installed and is the current LTS        |
+| 2026-12-24 | Integration tests on Testcontainers (one `postgres:17` per run); `TEST_DATABASE_URL` and the Compose test DB removed | Self-contained `npm test`, no shared test state, can't touch dev data (SPEC-testcontainers.md) |
 
 ## Open Questions
 

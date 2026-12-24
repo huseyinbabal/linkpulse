@@ -2,14 +2,12 @@ export interface Config {
   port: number;
   baseUrl: string;
   databaseUrl: string;
-  testDatabaseUrl: string;
 }
 
 type Env = Record<string, string | undefined>;
 
 const DEFAULT_PORT = 3030;
 const DEFAULT_DATABASE_URL = 'postgres://linkpulse:linkpulse@localhost:55433/linkpulse';
-const DEFAULT_TEST_DATABASE_URL = 'postgres://linkpulse:linkpulse@localhost:55433/linkpulse_test';
 
 function parsePort(raw: string | undefined): number {
   if (raw === undefined) return DEFAULT_PORT;
@@ -27,6 +25,5 @@ export function loadConfig(env: Env = process.env): Config {
     port,
     baseUrl,
     databaseUrl: env.DATABASE_URL ?? DEFAULT_DATABASE_URL,
-    testDatabaseUrl: env.TEST_DATABASE_URL ?? DEFAULT_TEST_DATABASE_URL,
   };
 }

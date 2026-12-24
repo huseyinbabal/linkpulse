@@ -1,13 +1,13 @@
 import type pg from 'pg';
-import { loadConfig } from '../../src/config.js';
+import { inject } from 'vitest';
 import { applySchema, createPool } from '../../src/db.js';
 
 /**
- * Pool for the integration-test database. Uses TEST_DATABASE_URL only, never DATABASE_URL,
- * because tests truncate tables.
+ * Pool for the Testcontainers Postgres started by tests/setup/postgres.ts. Tests never connect to
+ * the Compose (dev) database or any fixed host/port, because they truncate tables.
  */
 export async function createTestPool(): Promise<pg.Pool> {
-  const pool = createPool(loadConfig().testDatabaseUrl);
+  const pool = createPool(inject('databaseUrl'));
   await applySchema(pool);
   return pool;
 }
