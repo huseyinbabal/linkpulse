@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { Health } from './api/contract.js';
 
 export interface AppDeps {
   /** Resolves when the database is reachable; rejects otherwise. */
@@ -11,9 +12,11 @@ export function createApp(deps: AppDeps): Hono {
   app.get('/health', async (c) => {
     try {
       await deps.checkDb();
-      return c.json({ status: 'ok' });
+      const body: Health = { status: 'ok' };
+      return c.json(body);
     } catch {
-      return c.json({ status: 'unavailable' }, 503);
+      const body: Health = { status: 'unavailable' };
+      return c.json(body, 503);
     }
   });
 
