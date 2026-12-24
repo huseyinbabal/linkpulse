@@ -30,3 +30,15 @@ export async function createLink(
   }
   return { ok: false, error: 'CODE_SPACE_EXHAUSTED' };
 }
+
+// Any stored code (random base62 or alias) fits this; anything else can't exist, so skip the DB.
+const POSSIBLE_CODE = /^[A-Za-z0-9_-]{1,32}$/;
+
+/** Exact, case-sensitive lookup. Null when no link has this code. */
+export async function resolveLink(
+  deps: Pick<LinkDeps, 'repo'>,
+  code: string,
+): Promise<Link | null> {
+  if (!POSSIBLE_CODE.test(code)) return null;
+  return deps.repo.findByCode(code);
+}

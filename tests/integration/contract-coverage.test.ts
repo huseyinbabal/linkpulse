@@ -27,8 +27,6 @@ function postLink(app: ReturnType<typeof createApp>, body: unknown) {
  * or be listed in PENDING until the task that builds it lands. PENDING must be empty for V1.
  */
 const PENDING = new Set([
-  'resolveLink 302', // #4
-  'resolveLink 404', // #4
   'createLink 409', // #5
 ]);
 
@@ -38,7 +36,35 @@ interface Case {
   request: () => Response | Promise<Response>;
 }
 
+async function repoWith(code: string, url: string): Promise<LinkRepository> {
+  const repo = createMemoryLinkRepository();
+  await repo.insertIfAbsent({ code, url, isCustom: false });
+  return repo;
+}
+
 const CASES: Case[] = [
+  {
+    operationId: 'resolveLink',
+    status: '302',
+    request: async () =>
+      linksApp(await repoWith('abc1234', 'https://example.com')).request('/abc1234'),
+  },
+  {
+    operationId: 'resolveLink',
+    status: '404',
+    request: () => linksApp().request('/missing'),
+  },
+  {
+    operationId: 'resolveLink',
+    status: '500',
+    request: () =>
+      linksApp({
+        insertIfAbsent: async () => null,
+        findByCode: async () => {
+          throw new Error('db down');
+        },
+      }).request('/abc1234'),
+  },
   {
     operationId: 'createLink',
     status: '201',
