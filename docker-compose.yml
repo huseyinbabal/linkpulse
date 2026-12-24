@@ -3,7 +3,7 @@ name: linkpulse
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:19
     environment:
       POSTGRES_USER: linkpulse
       POSTGRES_PASSWORD: linkpulse # local-only credentials
@@ -12,7 +12,6 @@ services:
       - '127.0.0.1:55433:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U linkpulse -d linkpulse']
       interval: 2s

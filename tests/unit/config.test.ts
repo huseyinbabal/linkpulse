@@ -9,8 +9,11 @@ describe('loadConfig', () => {
       port: 3030,
       baseUrl: 'http://localhost:3030',
       databaseUrl: 'postgres://linkpulse:linkpulse@localhost:55433/linkpulse',
-      testDatabaseUrl: 'postgres://linkpulse:linkpulse@localhost:55433/linkpulse_test',
     });
+  });
+
+  it('has only app settings (integration tests get their DB from Testcontainers)', () => {
+    expect(Object.keys(loadConfig({})).sort()).toEqual(['baseUrl', 'databaseUrl', 'port']);
   });
 
   it('derives the default BASE_URL from PORT', () => {
@@ -25,14 +28,12 @@ describe('loadConfig', () => {
       PORT: '4000',
       BASE_URL: 'https://lp.example',
       DATABASE_URL: 'postgres://a@db/app',
-      TEST_DATABASE_URL: 'postgres://a@db/test',
     });
 
     expect(config).toEqual({
       port: 4000,
       baseUrl: 'https://lp.example',
       databaseUrl: 'postgres://a@db/app',
-      testDatabaseUrl: 'postgres://a@db/test',
     });
   });
 
