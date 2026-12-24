@@ -24,11 +24,10 @@ function postLink(app: ReturnType<typeof createApp>, body: unknown) {
 
 /**
  * Every (operationId, status) pair documented in openapi.yaml must be exercised here,
- * or be listed in PENDING until the task that builds it lands. PENDING must be empty for V1.
+ * or be listed in PENDING until the task that builds it lands. Empty since #5: every documented
+ * response is exercised.
  */
-const PENDING = new Set([
-  'createLink 409', // #5
-]);
+const PENDING = new Set<string>();
 
 interface Case {
   operationId: string;
@@ -74,6 +73,11 @@ const CASES: Case[] = [
     operationId: 'createLink',
     status: '400',
     request: () => postLink(linksApp(), { url: 'javascript:alert(1)' }),
+  },
+  {
+    operationId: 'createLink',
+    status: '409',
+    request: () => postLink(linksApp(), { url: 'https://example.com', alias: 'api' }),
   },
   {
     operationId: 'createLink',

@@ -139,3 +139,93 @@ describe('POST /api/links', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('POST /api/links with an alias', () => {
+  it('creates a link under the alias, stored as custom, and redirects with it (SC3)', async () => {
+    const app = appWith();
+
+    const res = await post(app, json({ url: 'https://example.com/launch', alias: 'launch2027' }));
+
+    expect(res.status).toBe(201);
+    const body = (await expectToMatchContract(res, 'createLink')) as Record<string, string>;
+    expect(body).toMatchObject({
+      code: 'launch2027',
+      shortUrl: `${BASE_URL}/launch2027`,
+      url: 'https://example.com/launch',
+    });
+    const { rows } = await pool.query('SELECT url, is_custom FROM links WHERE code = $1', [
+      'launch2027',
+    ]);
+    expect(rows).toEqual([{ url: 'https://example.com/launch', is_custom: true }]);
+
+    const redirect = await app.request('/launch2027');
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get('location')).toBe('https://example.com/launch');
+  });
+
+  it('returns 409 ALIAS_TAKEN for a taken alias and keeps the first link (SC3)', async () => {
+    const app = appWith();
+    await post(app, json({ url: 'https://first.example', alias: 'launch2027' }));
+
+    const res = await post(app, json({ url: 'https://second.example', alias: 'launch2027' }));
+
+    expect(res.status).toBe(409);
+    expect(await expectToMatchContract(res, 'createLink')).toEqual({
+      error: {
+        code: 'ALIAS_TAKEN',
+        type: 'https://linkpulse.local/errors/alias-taken',
+        message: 'Alias "launch2027" is not available',
+      },
+    });
+    const { rows } = await pool.query('SELECT url FROM links WHERE code = $1', ['launch2027']);
+    expect(rows).toEqual([{ url: 'https://first.example' }]);
+  });
+
+  it('treats an alias differing only in case as a separate link (SC3)', async () => {
+    const app = appWith();
+    await post(app, json({ url: 'https://lower.example', alias: 'launch2027' }));
+
+    const res = await post(app, json({ url: 'https://upper.example', alias: 'Launch2027' }));
+
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { code: string }).code).toBe('Launch2027');
+    expect((await appWith().request('/Launch2027')).headers.get('location')).toBe(
+      'https://upper.example',
+    );
+  });
+
+  it.each(['api', 'health', 'static', 'docs', 'openapi.yaml', 'favicon.ico', 'robots.txt'])(
+    'returns 409 ALIAS_TAKEN for reserved word %s and stores nothing (SC4, SC10)',
+    async (alias) => {
+      const res = await post(appWith(), json({ url: 'https://example.com', alias }));
+
+      expect(res.status).toBe(409);
+      const body = (await expectToMatchContract(res, 'createLink')) as {
+        error: { code: string; message: string };
+      };
+      expect(body.error.code).toBe('ALIAS_TAKEN');
+      expect(body.error.message).toBe(`Alias "${alias}" is not available`);
+      const { rows } = await pool.query('SELECT count(*)::int AS n FROM links');
+      expect(rows[0]).toEqual({ n: 0 });
+    },
+  );
+
+  it.each([
+    ['a!', 'a forbidden character'],
+    ['x'.repeat(33), '33 characters'],
+    ['ab', '2 characters'],
+  ])('returns 400 INVALID_ALIAS for %s (%s) (SC4)', async (alias) => {
+    const res = await post(appWith(), json({ url: 'https://example.com', alias }));
+
+    expect(res.status).toBe(400);
+    const body = (await expectToMatchContract(res, 'createLink')) as { error: { code: string } };
+    expect(body.error.code).toBe('INVALID_ALIAS');
+  });
+
+  it('returns 400 INVALID_ALIAS for a non-string alias', async () => {
+    const res = await post(appWith(), json({ url: 'https://example.com', alias: 42 }));
+
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('INVALID_ALIAS');
+  });
+});
