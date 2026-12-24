@@ -207,7 +207,10 @@ export interface operations {
             /** @description Redirect to the original URL */
             302: {
                 headers: {
-                    /** @description The original URL */
+                    /**
+                     * @description The original URL. Non-ASCII characters are percent-encoded (IDN hosts in
+                     *     punycode), because HTTP header values must be ASCII.
+                     */
                     Location: string;
                     [name: string]: unknown;
                 };
@@ -215,6 +218,15 @@ export interface operations {
             };
             /** @description No link with this code */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description The link could not be looked up (e.g. the database is unreachable) */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

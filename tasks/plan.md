@@ -68,7 +68,8 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 
 ### Checkpoint 2: Short link works end to end
 
-- [ ] curl create → curl redirect round trip; review with human
+- [x] curl create → curl redirect round trip (built server: 201, then 302 to the URL; `curl -L` reaches it)
+- [ ] Review with human
 
 ### Phase 3: Remaining V1 features
 

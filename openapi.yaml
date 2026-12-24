@@ -124,13 +124,21 @@ paths:
           description: Redirect to the original URL
           headers:
             Location:
-              description: The original URL
+              description: |
+                The original URL. Non-ASCII characters are percent-encoded (IDN hosts in
+                punycode), because HTTP header values must be ASCII.
               required: true
               schema:
                 type: string
                 format: uri
         '404':
           description: No link with this code
+          content:
+            text/html:
+              schema:
+                type: string
+        '500':
+          description: The link could not be looked up (e.g. the database is unreachable)
           content:
             text/html:
               schema:

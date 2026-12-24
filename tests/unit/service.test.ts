@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLink, MAX_CODE_ATTEMPTS } from '../../src/links/service.js';
+import { createLink, MAX_CODE_ATTEMPTS, resolveLink } from '../../src/links/service.js';
 import { createMemoryLinkRepository } from '../helpers/memory-repo.js';
 
 const sequence = (...codes: string[]) => {
@@ -66,4 +66,36 @@ describe('createLink', () => {
 
     expect(first.ok && second.ok && first.link.code !== second.link.code).toBe(true);
   });
+});
+
+describe('resolveLink', () => {
+  it('returns the stored link for a known code', async () => {
+    const repo = createMemoryLinkRepository();
+    await repo.insertIfAbsent({ code: 'abc1234', url: 'https://a.example', isCustom: false });
+
+    expect(await resolveLink({ repo }, 'abc1234')).toMatchObject({ url: 'https://a.example' });
+  });
+
+  it('returns null for an unknown code', async () => {
+    expect(await resolveLink({ repo: createMemoryLinkRepository() }, 'missing')).toBeNull();
+  });
+
+  it('is case-sensitive', async () => {
+    const repo = createMemoryLinkRepository();
+    await repo.insertIfAbsent({ code: 'AbC1234', url: 'https://a.example', isCustom: false });
+
+    expect(await resolveLink({ repo }, 'abc1234')).toBeNull();
+  });
+
+  it.each(['', 'a'.repeat(33), 'has space', 'dot.ted', 'ü-code'])(
+    'returns null for %j without querying the repository',
+    async (code) => {
+      const repo = createMemoryLinkRepository();
+      repo.findByCode = async () => {
+        throw new Error('should not be called');
+      };
+
+      expect(await resolveLink({ repo }, code)).toBeNull();
+    },
+  );
 });
