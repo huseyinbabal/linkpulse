@@ -1,0 +1,246 @@
+openapi: 3.1.0
+info:
+  title: LinkPulse API
+  version: 1.0.0
+  summary: Create short links and resolve them.
+  description: |
+    Source of truth for the LinkPulse HTTP contract (see SPEC-openapi-contract.md).
+    Change this file first; code, generated types and tests follow it.
+  license:
+    name: UNLICENSED
+    identifier: UNLICENSED
+# V1 is anonymous and local-only: no authentication on any operation.
+security: []
+servers:
+  - url: http://localhost:3030
+    description: Local development
+tags:
+  - name: links
+    description: Create and resolve short links
+  - name: ops
+    description: Operational endpoints
+
+paths:
+  /api/links:
+    post:
+      tags: [links]
+      operationId: createLink
+      summary: Create a short link
+      description: |
+        Without `alias`, a new random 7-character base62 code is generated on every call,
+        even for a URL that was shortened before.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLinkRequest'
+            examples:
+              random:
+                summary: Random code
+                value:
+                  url: https://example.com/some/very/long/path?x=1
+              alias:
+                summary: Custom alias
+                value:
+                  url: https://example.com/launch
+                  alias: launch2027
+      responses:
+        '201':
+          description: Link created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+              example:
+                code: aZ3kP9q
+                shortUrl: http://localhost:3030/aZ3kP9q
+                url: https://example.com/some/very/long/path?x=1
+                createdAt: '2026-12-24T10:15:30.000Z'
+        '400':
+          description: Invalid JSON body, URL or alias
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidUrl:
+                  value:
+                    error:
+                      code: INVALID_URL
+                      type: https://linkpulse.local/errors/invalid-url
+                      message: url must be an absolute http(s) URL
+                invalidAlias:
+                  value:
+                    error:
+                      code: INVALID_ALIAS
+                      type: https://linkpulse.local/errors/invalid-alias
+                      message: alias must be 3-32 characters of A-Z, a-z, 0-9, _ or -
+                invalidBody:
+                  value:
+                    error:
+                      code: INVALID_BODY
+                      type: https://linkpulse.local/errors/invalid-body
+                      message: Request body must be a JSON object
+        '409':
+          description: Alias already taken or reserved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: ALIAS_TAKEN
+                  type: https://linkpulse.local/errors/alias-taken
+                  message: Alias "launch2027" is not available
+        '500':
+          description: Unexpected server error, including failing to find a free random code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: INTERNAL_ERROR
+                  type: https://linkpulse.local/errors/internal-error
+                  message: Could not create a link, please retry
+
+  /{code}:
+    get:
+      tags: [links]
+      operationId: resolveLink
+      summary: Redirect to the original URL
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: Random code or custom alias. Case-sensitive.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 32
+      responses:
+        '302':
+          description: Redirect to the original URL
+          headers:
+            Location:
+              description: The original URL
+              required: true
+              schema:
+                type: string
+                format: uri
+        '404':
+          description: No link with this code
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /health:
+    get:
+      tags: [ops]
+      operationId: getHealth
+      summary: Liveness and database check
+      responses:
+        '200':
+          description: Service and database are up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example: { status: ok }
+        '503':
+          description: Database is unreachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example: { status: unavailable }
+
+components:
+  schemas:
+    CreateLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Absolute URL with scheme http or https.
+          pattern: '^[Hh][Tt][Tt][Pp][Ss]?://'
+        alias:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
+          description: |
+            Optional custom code. Case-sensitive. The values in `x-reserved-words` cannot be
+            used (they are routes); requesting one returns 409 ALIAS_TAKEN.
+          x-reserved-words: [api, health, static, docs, openapi.yaml, favicon.ico, robots.txt]
+
+    Link:
+      type: object
+      additionalProperties: false
+      required: [code, shortUrl, url, createdAt]
+      properties:
+        code:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
+        shortUrl:
+          type: string
+          format: uri
+        url:
+          type: string
+          format: uri
+        createdAt:
+          type: string
+          format: date-time
+
+    ErrorCode:
+      type: string
+      enum: [INVALID_BODY, INVALID_URL, INVALID_ALIAS, ALIAS_TAKEN, INTERNAL_ERROR]
+
+    ErrorType:
+      type: string
+      format: uri
+      description: |
+        Stable URI identifying the error kind, in the spirit of RFC 9457 `type`. Always
+        `https://linkpulse.local/errors/` + the kebab-case form of `code`. Identifiers only:
+        they do not depend on BASE_URL and are not meant to be dereferenced.
+      enum:
+        - https://linkpulse.local/errors/invalid-body
+        - https://linkpulse.local/errors/invalid-url
+        - https://linkpulse.local/errors/invalid-alias
+        - https://linkpulse.local/errors/alias-taken
+        - https://linkpulse.local/errors/internal-error
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, type, message]
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            type:
+              $ref: '#/components/schemas/ErrorType'
+            message:
+              type: string
+              description: Human-readable explanation; may change between releases.
+
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
