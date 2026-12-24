@@ -1,9 +1,12 @@
 import { Hono } from 'hono';
 import type { Health } from './api/contract.js';
+import { createDocsRoutes, type DocsAssets } from './routes/docs.js';
 
 export interface AppDeps {
   /** Resolves when the database is reachable; rejects otherwise. */
   checkDb: () => Promise<void>;
+  /** Contract and Swagger UI assets for /openapi.yaml and /docs; those routes are off without it. */
+  docs?: DocsAssets;
 }
 
 export function createApp(deps: AppDeps): Hono {
@@ -19,6 +22,8 @@ export function createApp(deps: AppDeps): Hono {
       return c.json(body, 503);
     }
   });
+
+  if (deps.docs) app.route('/', createDocsRoutes(deps.docs));
 
   return app;
 }

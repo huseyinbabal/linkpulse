@@ -26,7 +26,8 @@
   "dependencies": {
     "@hono/node-server": "^2.1.13",
     "hono": "^4.13.27",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "swagger-ui-dist": "^5.36.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
