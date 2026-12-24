@@ -1,12 +1,15 @@
 import { Hono } from 'hono';
 import type { Health } from './api/contract.js';
 import { createDocsRoutes, type DocsAssets } from './routes/docs.js';
+import { createLinksRoutes, type LinksRouteDeps } from './routes/links.js';
 
 export interface AppDeps {
   /** Resolves when the database is reachable; rejects otherwise. */
   checkDb: () => Promise<void>;
   /** Contract and Swagger UI assets for /openapi.yaml and /docs; those routes are off without it. */
   docs?: DocsAssets;
+  /** Repository, code generator and base URL for /api/links; the routes are off without it. */
+  links?: LinksRouteDeps;
 }
 
 export function createApp(deps: AppDeps): Hono {
@@ -23,6 +26,7 @@ export function createApp(deps: AppDeps): Hono {
     }
   });
 
+  if (deps.links) app.route('/', createLinksRoutes(deps.links));
   if (deps.docs) app.route('/', createDocsRoutes(deps.docs));
 
   return app;

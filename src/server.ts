@@ -2,6 +2,8 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { applySchema, checkDb, createPool } from './db.js';
+import { generateCode } from './links/code-generator.js';
+import { createPgLinkRepository } from './links/repository.js';
 import { loadDocsAssets } from './routes/docs.js';
 
 const config = loadConfig();
@@ -18,7 +20,11 @@ try {
   process.exit(1);
 }
 
-const app = createApp({ checkDb: () => checkDb(pool), docs: await loadDocsAssets() });
+const app = createApp({
+  checkDb: () => checkDb(pool),
+  links: { repo: createPgLinkRepository(pool), generateCode, baseUrl: config.baseUrl },
+  docs: await loadDocsAssets(),
+});
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`LinkPulse listening on http://localhost:${info.port} (base URL ${config.baseUrl})`);

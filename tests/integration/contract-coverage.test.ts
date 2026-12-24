@@ -1,15 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
+import type { LinkRepository } from '../../src/links/repository.js';
 import { documentedResponses, expectToMatchContract } from '../helpers/contract.js';
+import { createMemoryLinkRepository } from '../helpers/memory-repo.js';
+
+function linksApp(
+  repo: LinkRepository = createMemoryLinkRepository(),
+  generateCode = () => 'abc1234',
+) {
+  return createApp({
+    checkDb: async () => {},
+    links: { repo, generateCode, baseUrl: 'http://lp.test' },
+  });
+}
+
+function postLink(app: ReturnType<typeof createApp>, body: unknown) {
+  return app.request('/api/links', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
 
 /**
  * Every (operationId, status) pair documented in openapi.yaml must be exercised here,
  * or be listed in PENDING until the task that builds it lands. PENDING must be empty for V1.
  */
 const PENDING = new Set([
-  'createLink 201', // #3
-  'createLink 400', // #3
-  'createLink 500', // #3
   'resolveLink 302', // #4
   'resolveLink 404', // #4
   'createLink 409', // #5
@@ -18,10 +35,34 @@ const PENDING = new Set([
 interface Case {
   operationId: string;
   status: string;
-  request: () => Promise<Response>;
+  request: () => Response | Promise<Response>;
 }
 
 const CASES: Case[] = [
+  {
+    operationId: 'createLink',
+    status: '201',
+    request: () => postLink(linksApp(), { url: 'https://example.com' }),
+  },
+  {
+    operationId: 'createLink',
+    status: '400',
+    request: () => postLink(linksApp(), { url: 'javascript:alert(1)' }),
+  },
+  {
+    operationId: 'createLink',
+    status: '500',
+    request: () =>
+      postLink(
+        linksApp({
+          insertIfAbsent: async () => {
+            throw new Error('db down');
+          },
+          findByCode: async () => null,
+        }),
+        { url: 'https://example.com' },
+      ),
+  },
   {
     operationId: 'getHealth',
     status: '200',
