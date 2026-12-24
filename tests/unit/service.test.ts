@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLink, MAX_CODE_ATTEMPTS, resolveLink } from '../../src/links/service.js';
+import { RESERVED_WORDS } from '../../src/links/validation.js';
 import { createMemoryLinkRepository } from '../helpers/memory-repo.js';
 
 const sequence = (...codes: string[]) => {
@@ -66,6 +67,78 @@ describe('createLink', () => {
 
     expect(first.ok && second.ok && first.link.code !== second.link.code).toBe(true);
   });
+});
+
+const noGenerator = () => {
+  throw new Error('generateCode must not be called for an alias');
+};
+
+describe('createLink with an alias', () => {
+  it('stores the link under the alias, marked custom, without generating a code', async () => {
+    const repo = createMemoryLinkRepository();
+
+    const result = await createLink(
+      { repo, generateCode: noGenerator },
+      { url: 'https://a.example', alias: 'launch2027' },
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      link: { code: 'launch2027', url: 'https://a.example', isCustom: true },
+    });
+  });
+
+  it('returns ALIAS_TAKEN and keeps the existing link when the alias is in use', async () => {
+    const repo = createMemoryLinkRepository();
+    await repo.insertIfAbsent({ code: 'launch2027', url: 'https://old.example', isCustom: true });
+
+    const result = await createLink(
+      { repo, generateCode: noGenerator },
+      { url: 'https://new.example', alias: 'launch2027' },
+    );
+
+    expect(result).toEqual({ ok: false, error: 'ALIAS_TAKEN' });
+    expect((await repo.findByCode('launch2027'))?.url).toBe('https://old.example');
+  });
+
+  it('returns ALIAS_TAKEN when the alias equals an existing random code', async () => {
+    const repo = createMemoryLinkRepository();
+    await repo.insertIfAbsent({ code: 'abc1234', url: 'https://old.example', isCustom: false });
+
+    const result = await createLink(
+      { repo, generateCode: noGenerator },
+      { url: 'https://new.example', alias: 'abc1234' },
+    );
+
+    expect(result).toEqual({ ok: false, error: 'ALIAS_TAKEN' });
+  });
+
+  it('treats aliases case-sensitively', async () => {
+    const repo = createMemoryLinkRepository();
+    const deps = { repo, generateCode: noGenerator };
+    await createLink(deps, { url: 'https://lower.example', alias: 'launch2027' });
+
+    const result = await createLink(deps, { url: 'https://upper.example', alias: 'Launch2027' });
+
+    expect(result).toMatchObject({ ok: true, link: { code: 'Launch2027' } });
+  });
+
+  it.each([...RESERVED_WORDS])(
+    'returns ALIAS_TAKEN for reserved word %s without touching the repository',
+    async (alias) => {
+      const repo = createMemoryLinkRepository();
+      repo.insertIfAbsent = async () => {
+        throw new Error('should not be called');
+      };
+
+      const result = await createLink(
+        { repo, generateCode: noGenerator },
+        { url: 'https://a.example', alias },
+      );
+
+      expect(result).toEqual({ ok: false, error: 'ALIAS_TAKEN' });
+    },
+  );
 });
 
 describe('resolveLink', () => {

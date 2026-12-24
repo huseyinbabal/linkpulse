@@ -24,6 +24,12 @@ export function createLinksRoutes(deps: LinksRouteDeps): Hono {
 
     try {
       const result = await createLink(deps, input.value);
+      if (!result.ok && result.error === 'ALIAS_TAKEN') {
+        return c.json(
+          errorBody('ALIAS_TAKEN', `Alias "${input.value.alias ?? ''}" is not available`),
+          409,
+        );
+      }
       if (!result.ok) {
         console.error('createLink: no free random code after max attempts');
         return c.json(errorBody('INTERNAL_ERROR', 'Could not create a link, please retry'), 500);

@@ -1,5 +1,5 @@
 import type { Link, LinkRepository } from './repository.js';
-import type { CreateLinkInput } from './validation.js';
+import { isReservedWord, type CreateLinkInput } from './validation.js';
 
 export const MAX_CODE_ATTEMPTS = 5;
 
@@ -9,17 +9,28 @@ export interface LinkDeps {
 }
 
 export type CreateLinkResult =
-  { ok: true; link: Link } | { ok: false; error: 'CODE_SPACE_EXHAUSTED' };
+  { ok: true; link: Link } | { ok: false; error: 'ALIAS_TAKEN' | 'CODE_SPACE_EXHAUSTED' };
 
 /**
- * Stores the URL under a new random code. Uniqueness is decided by the repository's insert,
- * so a taken code just means another attempt. Repository failures propagate (they are bugs or
- * infrastructure errors, not expected outcomes).
+ * Stores the URL under the alias, or else under a new random code. Uniqueness is decided by the
+ * repository's insert: a taken alias is ALIAS_TAKEN, a taken random code just means another
+ * attempt. Repository failures propagate (they are bugs or infrastructure errors, not expected
+ * outcomes).
  */
 export async function createLink(
   deps: LinkDeps,
   input: CreateLinkInput,
 ): Promise<CreateLinkResult> {
+  if (input.alias !== undefined) {
+    if (isReservedWord(input.alias)) return { ok: false, error: 'ALIAS_TAKEN' };
+    const link = await deps.repo.insertIfAbsent({
+      code: input.alias,
+      url: input.url,
+      isCustom: true,
+    });
+    return link ? { ok: true, link } : { ok: false, error: 'ALIAS_TAKEN' };
+  }
+
   for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
     const link = await deps.repo.insertIfAbsent({
       code: deps.generateCode(),
