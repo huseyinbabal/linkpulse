@@ -2,6 +2,7 @@
 
 Source spec: SPEC.md
 Delta spec: SPEC-openapi-contract.md (approved 2026-12-24): contract-first API with `openapi.yaml` as source of truth
+Delta spec: SPEC-testcontainers.md (approved 2026-12-24): integration tests on a Testcontainers Postgres
 
 ## Overview
 
@@ -12,7 +13,7 @@ Build the V1 URL shortener described in SPEC.md: `POST /api/links` (random code 
 - **Dependency injection through `createApp({ repo, generateCode, baseUrl })`.** Unit tests use an in-memory repo; integration tests use the real Postgres repo. Only `server.ts` creates the `pg.Pool`.
 - **Uniqueness lives in the database.** `INSERT ... ON CONFLICT (code) DO NOTHING RETURNING *` is the only collision check, for both random codes and aliases. There's no read-then-write race.
 - **Schema applied on startup** from `db/schema.sql` (idempotent). There's no migration tool in V1.
-- **Tests never touch `DATABASE_URL`.** Integration tests use `TEST_DATABASE_URL` (`linkpulse_test`), truncate before each test, and run with `fileParallelism: false`.
+- **Tests never touch `DATABASE_URL`.** Integration tests use `TEST_DATABASE_URL` (`linkpulse_test`), truncate before each test, and run with `fileParallelism: false`. After #16 they use a Testcontainers `postgres:17` started once per run (URL via Vitest `inject`), and `TEST_DATABASE_URL` is gone. Unit tests run as a separate Vitest project without Docker.
 - **The redirect route is registered last**, so `/api/*`, `/health`, `/openapi.yaml`, `/docs*` and the static files win over `/:code`. Reserved aliases cover the same names (`x-reserved-words` in `openapi.yaml`).
 - **Contract first** (delta spec): `openapi.yaml` is changed before code. Response types are generated (`src/api/openapi.gen.ts`, committed), and every API integration test calls `expectToMatchContract()`. Zod stays for request validation, kept in sync with the contract by a unit test.
 - **Contract coverage via a `PENDING` list:** `contract-coverage.test.ts` requires every documented (operation, status) pair to be exercised or listed in `PENDING`. #9 starts the list with the unbuilt `createLink`/`resolveLink` pairs. #3, #4 and #5 shrink it, and it must be empty when V1 is done.
@@ -36,6 +37,7 @@ Tooling + config (#1) ✓
           │                 └── Custom alias (#5)
           │                          └── Web form (#6)
           └── /openapi.yaml + offline /docs (#10)   [independent; before #4 ideally]
+   Testcontainers for integration tests (#16)   [after #9; before #5]
 ```
 
 ## Task List
@@ -71,15 +73,24 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 - [x] curl create → curl redirect round trip (built server: 201, then 302 to the URL; `curl -L` reaches it)
 - [ ] Review with human
 
+### Phase 2b: Test infrastructure (SPEC-testcontainers.md)
+
+7. [#16](https://github.com/huseyinbabal/linkpulse/issues/16) Integration tests on Testcontainers (one container per run; unit tests without Docker)
+
+### Checkpoint 2b: Self-contained tests
+
+- [ ] `npm test` passes with the Compose DB stopped; no container left after the run; dev data unchanged; `test:unit` passes with Docker stopped
+
 ### Phase 3: Remaining V1 features
 
-7. [#5](https://github.com/huseyinbabal/linkpulse/issues/5) Custom aliases (validation, reserved words, case-sensitive, 409)
-8. [#6](https://github.com/huseyinbabal/linkpulse/issues/6) Web form at `/`
+8. [#5](https://github.com/huseyinbabal/linkpulse/issues/5) Custom aliases (validation, reserved words, case-sensitive, 409)
+9. [#6](https://github.com/huseyinbabal/linkpulse/issues/6) Web form at `/`
 
 ### Checkpoint 3: V1 complete
 
 - [ ] All 10 SPEC.md and 12 SPEC-openapi-contract.md success criteria verified; `PENDING` is empty; coverage ≥ 90% on `src/links/**`; human review
 - [ ] Fold the delta into SPEC.md (API contract section → pointer to `openapi.yaml`) and set the delta's `Status: implemented`
+- [ ] SPEC-testcontainers.md folded into SPEC.md in #16 and marked `implemented`
 
 ## Parallelization
 
@@ -95,6 +106,7 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 | `/:code` route shadows `/api`, `/health` or static files                               | Med    | Register the redirect last; reserved-word list; a test for each reserved path                           |
 | Static serving with `@hono/node-server/serve-static` behaves differently from expected | Low    | Covered by an integration test in Task 6 that `GET /` returns the HTML                                  |
 | Coverage threshold missed                                                              | Low    | Configure the Vitest threshold in Task 1 so it fails early                                              |
+| Integration tests now require Docker                                                   | Low    | `npm run test:unit` runs without Docker; a clear fail-fast message when Docker is down (#16)            |
 | Zod and `openapi.yaml` limits drift apart                                              | Med    | `contract-sync.test.ts` compares them (#3, #5)                                                          |
 | Generated types go stale                                                               | Med    | `api:check` in `npm run lint`                                                                           |
 | Swagger UI reaches the internet (fonts, validator badge)                               | Low    | `validatorUrl: null`; test that `/docs` HTML has no external URLs; manual offline check (#10)           |
