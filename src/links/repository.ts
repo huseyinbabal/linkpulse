@@ -1,11 +1,9 @@
-import type pg from 'pg';
+import { eq } from 'drizzle-orm';
+import type { Db } from '../db/client.js';
+import { links } from '../db/schema.js';
 
-export interface Link {
-  code: string;
-  url: string;
-  isCustom: boolean;
-  createdAt: Date;
-}
+/** `{ code, url, isCustom, createdAt: Date }`, inferred from the Drizzle schema. */
+export type Link = typeof links.$inferSelect;
 
 export type NewLink = Omit<Link, 'createdAt'>;
 
@@ -16,36 +14,21 @@ export interface LinkRepository {
   findByCode(code: string): Promise<Link | null>;
 }
 
-interface LinkRow {
-  code: string;
-  url: string;
-  is_custom: boolean;
-  created_at: Date;
-}
-
-function toLink(row: LinkRow): Link {
-  return { code: row.code, url: row.url, isCustom: row.is_custom, createdAt: row.created_at };
-}
-
-export function createPgLinkRepository(pool: pg.Pool): LinkRepository {
+export function createPgLinkRepository(db: Db): LinkRepository {
   return {
     async insertIfAbsent({ code, url, isCustom }) {
       // The primary key is the only uniqueness check: no read-then-write race.
-      const { rows } = await pool.query<LinkRow>(
-        `INSERT INTO links (code, url, is_custom) VALUES ($1, $2, $3)
-         ON CONFLICT (code) DO NOTHING
-         RETURNING code, url, is_custom, created_at`,
-        [code, url, isCustom],
-      );
-      return rows[0] ? toLink(rows[0]) : null;
+      const rows = await db
+        .insert(links)
+        .values({ code, url, isCustom })
+        .onConflictDoNothing({ target: links.code })
+        .returning();
+      return rows[0] ?? null;
     },
 
     async findByCode(code) {
-      const { rows } = await pool.query<LinkRow>(
-        'SELECT code, url, is_custom, created_at FROM links WHERE code = $1',
-        [code],
-      );
-      return rows[0] ? toLink(rows[0]) : null;
+      const rows = await db.select().from(links).where(eq(links.code, code)).limit(1);
+      return rows[0] ?? null;
     },
   };
 }

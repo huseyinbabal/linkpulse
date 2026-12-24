@@ -2,17 +2,19 @@ import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { generateCode } from '../../src/links/code-generator.js';
+import type { Db } from '../../src/db/client.js';
 import { createPgLinkRepository, type LinkRepository } from '../../src/links/repository.js';
 import { expectToMatchContract } from '../helpers/contract.js';
-import { createTestPool, truncateLinks } from '../helpers/test-db.js';
+import { createTestDb, truncateLinks } from '../helpers/test-db.js';
 
 const BASE_URL = 'http://lp.test';
 
 let pool: pg.Pool;
+let db: Db;
 let repo: LinkRepository;
 beforeAll(async () => {
-  pool = await createTestPool();
-  repo = createPgLinkRepository(pool);
+  ({ pool, db } = await createTestDb());
+  repo = createPgLinkRepository(db);
 });
 afterAll(() => pool.end());
 beforeEach(() => truncateLinks(pool));

@@ -1,12 +1,14 @@
 import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '../../src/db/client.js';
 import { createPgLinkRepository, type LinkRepository } from '../../src/links/repository.js';
 import { createMemoryLinkRepository } from '../helpers/memory-repo.js';
-import { createTestPool, truncateLinks } from '../helpers/test-db.js';
+import { createTestDb, truncateLinks } from '../helpers/test-db.js';
 
 let pool: pg.Pool;
+let db: Db;
 beforeAll(async () => {
-  pool = await createTestPool();
+  ({ pool, db } = await createTestDb());
 });
 afterAll(() => pool.end());
 
@@ -17,7 +19,7 @@ const implementations: [string, () => Promise<LinkRepository>][] = [
     'postgres',
     async () => {
       await truncateLinks(pool);
-      return createPgLinkRepository(pool);
+      return createPgLinkRepository(db);
     },
   ],
   ['memory', async () => createMemoryLinkRepository()],

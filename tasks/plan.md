@@ -89,7 +89,7 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 
 ### Checkpoint 2c: Drizzle in place
 
-- [ ] All tests pass unchanged; existing dev DB migrated with `\d links` and data fingerprint unchanged; `db:check` catches a schema change without a migration
+- [x] All tests pass unchanged; existing dev DB migrated with `\d links` and data fingerprint unchanged; `db:check` catches a schema change without a migration
 
 ### Phase 3: Remaining V1 features
 
@@ -101,7 +101,7 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 - [ ] All 10 SPEC.md and 12 SPEC-openapi-contract.md success criteria verified; `PENDING` is empty; coverage ≥ 90% on `src/links/**`; human review
 - [ ] Fold the delta into SPEC.md (API contract section → pointer to `openapi.yaml`) and set the delta's `Status: implemented`
 - [x] SPEC-testcontainers.md folded into SPEC.md in #16 and marked `implemented`
-- [ ] SPEC-drizzle.md folded into SPEC.md in #19 and marked `implemented`
+- [x] SPEC-drizzle.md folded into SPEC.md in #19 and marked `implemented`
 
 ## Parallelization
 

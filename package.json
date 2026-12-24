@@ -17,14 +17,17 @@
     "test:unit": "vitest run --project unit",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "lint": "eslint . && prettier --check . && redocly lint openapi.yaml && npm run api:check",
+    "lint": "eslint . && prettier --check . && redocly lint openapi.yaml && npm run api:check && npm run db:check",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
     "api:types": "openapi-typescript openapi.yaml -o src/api/openapi.gen.ts",
-    "api:check": "node scripts/check-api-types.mjs"
+    "api:check": "node scripts/check-api-types.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:check": "node scripts/check-db-migrations.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.13.27",
     "pg": "^8.23.1",
     "swagger-ui-dist": "^5.36.0",
@@ -39,6 +42,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10.17.0",
     "openapi-typescript": "^7.13.0",
     "prettier": "^3.10.3",
