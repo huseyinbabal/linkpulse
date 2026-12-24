@@ -1,6 +1,7 @@
 # Implementation Plan: LinkPulse V1
 
 Source spec: SPEC.md
+Delta spec: SPEC-openapi-contract.md (approved 2026-12-24): contract-first API with `openapi.yaml` as source of truth
 
 ## Overview
 
@@ -12,7 +13,10 @@ Build the V1 URL shortener described in SPEC.md: `POST /api/links` (random code 
 - **Uniqueness lives in the database.** `INSERT ... ON CONFLICT (code) DO NOTHING RETURNING *` is the only collision check, for both random codes and aliases. There's no read-then-write race.
 - **Schema applied on startup** from `db/schema.sql` (idempotent). There's no migration tool in V1.
 - **Tests never touch `DATABASE_URL`.** Integration tests use `TEST_DATABASE_URL` (`linkpulse_test`), truncate before each test, and run with `fileParallelism: false`.
-- **The redirect route is registered last**, so `/api/*`, `/health` and the static files win over `/:code`. Reserved aliases cover the same names.
+- **The redirect route is registered last**, so `/api/*`, `/health`, `/openapi.yaml`, `/docs*` and the static files win over `/:code`. Reserved aliases cover the same names (`x-reserved-words` in `openapi.yaml`).
+- **Contract first** (delta spec): `openapi.yaml` is changed before code. Response types are generated (`src/api/openapi.gen.ts`, committed), and every API integration test calls `expectToMatchContract()`. Zod stays for request validation, kept in sync with the contract by a unit test.
+- **Contract coverage via a `PENDING` list:** `contract-coverage.test.ts` requires every documented (operation, status) pair to be exercised or listed in `PENDING`. #9 starts the list with the unbuilt `createLink`/`resolveLink` pairs. #3, #4 and #5 shrink it, and it must be empty when V1 is done.
+- **Offline docs:** `/docs` serves Swagger UI from `swagger-ui-dist` via the app, with no CDN and `validatorUrl: null`.
 
 ## Environment Findings (2026-12-17) — approved and applied to SPEC.md
 
@@ -25,11 +29,13 @@ Applied to SPEC.md (Tech Stack, Configuration, Local database, decisions log) at
 ## Dependency Graph
 
 ```
-Tooling + config (T1)
-   └── Postgres + schema + repository + server entry (T2)
-          ├── Create link, random code (T3) ── Redirect (T4)
-          │        └── Custom alias (T5)
-          └── Web form (T6)  [needs T3's API]
+Tooling + config (#1) ✓
+   └── Postgres + schema + repository + server entry (#2) ✓
+          ├── Contract tooling, generated types, contract tests (#9)
+          │        └── Create link, random code (#3) ── Redirect (#4)
+          │                 └── Custom alias (#5)
+          │                          └── Web form (#6)
+          └── /openapi.yaml + offline /docs (#10)   [independent; before #4 ideally]
 ```
 
 ## Task List
@@ -45,10 +51,20 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 
 - [x] `npm test`, `lint`, `typecheck`, `build` pass; `db:up` + `dev` serves `/health` with the DB check
 
+### Phase 1b: Contract foundation (SPEC-openapi-contract.md)
+
+3. [#9](https://github.com/huseyinbabal/linkpulse/issues/9) Contract tooling, generated types and contract tests (`/health` migrated)
+4. [#10](https://github.com/huseyinbabal/linkpulse/issues/10) Serve `openapi.yaml` and offline Swagger UI at `/docs`
+
+### Checkpoint 1b: Contract in place
+
+- [ ] `npm run lint` lints `openapi.yaml` and fails on stale generated types; `/health` tests use `expectToMatchContract`
+- [ ] `/docs` renders offline; review with human
+
 ### Phase 2: Core slices
 
-3. [#3](https://github.com/huseyinbabal/linkpulse/issues/3) Create a short link with a random code (`POST /api/links`)
-4. [#4](https://github.com/huseyinbabal/linkpulse/issues/4) Redirect a short code (`GET /:code`, 404 page)
+5. [#3](https://github.com/huseyinbabal/linkpulse/issues/3) Create a short link with a random code (`POST /api/links`)
+6. [#4](https://github.com/huseyinbabal/linkpulse/issues/4) Redirect a short code (`GET /:code`, 404 page)
 
 ### Checkpoint 2: Short link works end to end
 
@@ -56,27 +72,32 @@ Tasks are tracked in GitHub Issues: https://github.com/huseyinbabal/linkpulse/is
 
 ### Phase 3: Remaining V1 features
 
-5. [#5](https://github.com/huseyinbabal/linkpulse/issues/5) Custom aliases (validation, reserved words, case-sensitive, 409)
-6. [#6](https://github.com/huseyinbabal/linkpulse/issues/6) Web form at `/`
+7. [#5](https://github.com/huseyinbabal/linkpulse/issues/5) Custom aliases (validation, reserved words, case-sensitive, 409)
+8. [#6](https://github.com/huseyinbabal/linkpulse/issues/6) Web form at `/`
 
 ### Checkpoint 3: V1 complete
 
-- [ ] All 10 SPEC success criteria verified; coverage ≥ 90% on `src/links/**`; human review
+- [ ] All 10 SPEC.md and 12 SPEC-openapi-contract.md success criteria verified; `PENDING` is empty; coverage ≥ 90% on `src/links/**`; human review
+- [ ] Fold the delta into SPEC.md (API contract section → pointer to `openapi.yaml`) and set the delta's `Status: implemented`
 
 ## Parallelization
 
-Tasks 4 and 5 both depend only on Task 3 and touch different routes, so they could run in parallel. Task 6 only needs the API contract from Task 3. With one agent, the order above is fastest to verify.
+#10 is independent of #9 and #3–#5 and can run in parallel. #4 and #5 both depend only on #3 and touch different routes, so they could also run in parallel, though both edit `PENDING`, which may cause a trivial merge conflict. #6 needs the alias field from #5. With one agent, the order above is fastest to verify.
 
 ## Risks and Mitigations
 
-| Risk                                                                                   | Impact | Mitigation                                                                        |
-| -------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------- |
-| Port clashes with other local projects                                                 | Med    | Use 55433/3030 (checked free); keep both configurable via env                     |
-| Compose volume/container clash with other projects                                     | Med    | `name: linkpulse` at the top of `docker-compose.yml`                              |
-| Integration tests share one DB and interfere                                           | Med    | `fileParallelism: false`, truncate before each test, separate `linkpulse_test` DB |
-| `/:code` route shadows `/api`, `/health` or static files                               | Med    | Register the redirect last; reserved-word list; a test for each reserved path     |
-| Static serving with `@hono/node-server/serve-static` behaves differently from expected | Low    | Covered by an integration test in Task 6 that `GET /` returns the HTML            |
-| Coverage threshold missed                                                              | Low    | Configure the Vitest threshold in Task 1 so it fails early                        |
+| Risk                                                                                   | Impact | Mitigation                                                                                              |
+| -------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------- |
+| Port clashes with other local projects                                                 | Med    | Use 55433/3030 (checked free); keep both configurable via env                                           |
+| Compose volume/container clash with other projects                                     | Med    | `name: linkpulse` at the top of `docker-compose.yml`                                                    |
+| Integration tests share one DB and interfere                                           | Med    | `fileParallelism: false`, truncate before each test, separate `linkpulse_test` DB                       |
+| `/:code` route shadows `/api`, `/health` or static files                               | Med    | Register the redirect last; reserved-word list; a test for each reserved path                           |
+| Static serving with `@hono/node-server/serve-static` behaves differently from expected | Low    | Covered by an integration test in Task 6 that `GET /` returns the HTML                                  |
+| Coverage threshold missed                                                              | Low    | Configure the Vitest threshold in Task 1 so it fails early                                              |
+| Zod and `openapi.yaml` limits drift apart                                              | Med    | `contract-sync.test.ts` compares them (#3, #5)                                                          |
+| Generated types go stale                                                               | Med    | `api:check` in `npm run lint`                                                                           |
+| Swagger UI reaches the internet (fonts, validator badge)                               | Low    | `validatorUrl: null`; test that `/docs` HTML has no external URLs; manual offline check (#10)           |
+| `swagger-ui-dist` path resolution differs between `tsx` and `dist/`                    | Low    | Resolve with `getAbsoluteFSPath()` at startup; covered by `docs.test.ts` and a manual `npm start` check |
 
 ## Open Questions
 

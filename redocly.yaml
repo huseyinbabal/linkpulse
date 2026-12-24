@@ -1,0 +1,9 @@
+extends:
+  - recommended
+rules:
+  # V1 is local-only, so the only server is localhost.
+  no-server-example.com: off
+  # GET /{code} is a redirect: 302 and 404 are its only responses by design.
+  operation-2xx-response: off
+  # GET /health takes no input, so it has no client-error (4xx) responses.
+  operation-4xx-response: off
